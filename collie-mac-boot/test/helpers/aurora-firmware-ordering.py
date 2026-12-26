@@ -52,7 +52,9 @@ class AdmissionTests(unittest.TestCase):
                        shlex.split(unit['Service'].get('Environment', '')))
             result = subprocess.run(['bash', str(FILES / 'collie/initcpio/aurora-peripheral-firmware.sh')],
                                     env=env, capture_output=True, text=True)
-            return result.returncode, calls.read_text().splitlines() if calls.exists() else []
+            loaded = calls.read_text().splitlines() if calls.exists() else []
+            # aop loads beside the radios, so it may be recorded anywhere among them: name it first.
+            return result.returncode, sorted(loaded, key=lambda module: module != 'aop')
 
     def test_initrd_never_admits_bluetooth(self):
         self.assertEqual(self.probe(), (0, ['aop', 'mt7932-fullmac']))
