@@ -104,9 +104,9 @@ stub systemctl <<'SH'
 case "$*" in
   "--failed --no-legend --plain") printf '%s' "${TEST_FAILED_UNITS:-}" ;;
   "--user --failed --no-legend --plain") printf '%s' "${TEST_FAILED_USER_UNITS:-}" ;;
-  "show -p LoadState --value omarchy-vendor-firmware.service") echo loaded ;;
-  "show -p ActiveState --value omarchy-vendor-firmware.service") echo active ;;
-  "show -p Result --value omarchy-vendor-firmware.service") echo success ;;
+  "show -p LoadState --value collie-vendor-firmware.service") echo loaded ;;
+  "show -p ActiveState --value collie-vendor-firmware.service") echo active ;;
+  "show -p Result --value collie-vendor-firmware.service") echo success ;;
   "is-active speakersafetyd.service") echo "${TEST_SPEAKER_STATE:-active}" ;;
   "is-active speakerguardd-v2.service") echo "${TEST_GUARD_V2_STATE:-inactive}" ;;
   "show -p StatusText --value speakerguardd-v2.service") echo "${TEST_GUARD_V2_STATUS:-}" ;;

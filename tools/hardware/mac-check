@@ -220,13 +220,13 @@ fi
 unit_property() {
   systemctl show -p "$2" --value "$1" 2>/dev/null
 }
-firmware_state="$(unit_property omarchy-vendor-firmware.service ActiveState)/$(unit_property omarchy-vendor-firmware.service Result)"
-if [[ $(unit_property omarchy-vendor-firmware.service LoadState) != "loaded" ]]; then
-  report FAIL vendor-firmware "omarchy-vendor-firmware.service is not installed"
+firmware_state="$(unit_property collie-vendor-firmware.service ActiveState)/$(unit_property collie-vendor-firmware.service Result)"
+if [[ $(unit_property collie-vendor-firmware.service LoadState) != "loaded" ]]; then
+  report FAIL vendor-firmware "collie-vendor-firmware.service is not installed"
 elif [[ $firmware_state == "active/success" ]]; then
-  report PASS vendor-firmware "omarchy-vendor-firmware.service finished in this boot"
+  report PASS vendor-firmware "collie-vendor-firmware.service finished in this boot"
 else
-  report FAIL vendor-firmware "omarchy-vendor-firmware.service is $firmware_state"
+  report FAIL vendor-firmware "collie-vendor-firmware.service is $firmware_state"
 fi
 
 # Speaker protection: speakersafetyd, speakerguardd-v2 (in-graph protection,
