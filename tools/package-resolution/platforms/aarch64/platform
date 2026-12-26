@@ -1,6 +1,6 @@
 # Sourced by check. Lists are relative to the repository root.
 lists=(install/collie-base.packages install/collie-aarch64.packages)
-packages=(collie collie-settings linux)
+packages=(collie-desktop collie-settings linux)
 forbidden_repos=('asahi*' collie-aarch64)
 forbidden_packages=("${mac_only[@]}")
-transitions=(collie collie-settings)
+transitions=(collie-desktop collie-settings)
