@@ -58,12 +58,15 @@ systemctl --root="$stage" preset speakersafetyd.service NetworkManager.service >
   fail "the boot presets leave speakersafetyd to collie-mac"
 pass "the boot presets leave speakersafetyd to collie-mac"
 
-# Every shipped mkinitcpio drop-in rebuilds the initramfs when it changes.
+# Every shipped mkinitcpio drop-in and initcpio payload rebuilds the initramfs.
 hook=$ROOT/files/usr/share/libalpm/hooks/91-collie-mac-boot-initramfs.hook
 for dropin in "$ROOT"/files/etc/mkinitcpio.conf.d/*.conf; do
   grep -Fxq "Target = etc/mkinitcpio.conf.d/${dropin##*/}" "$hook" || fail "the ALPM hook matches ${dropin##*/}"
 done
-pass "the ALPM hook rebuilds the initramfs for every shipped drop-in"
+for target in 'etc/initcpio/install/*' 'usr/lib/initcpio/install/*' 'usr/lib/collie/initcpio/*'; do
+  grep -Fxq "Target = $target" "$hook" || fail "the ALPM hook matches $target"
+done
+pass "the ALPM hook rebuilds the initramfs for every shipped drop-in and initcpio file"
 
 # The device tree overlay directory is this package's, empty, for other
 # packages to drop overlays into. Its hook fires on an overlay, never on the
@@ -75,7 +78,7 @@ hook=$ROOT/files/usr/share/libalpm/hooks/95-collie-mac-dtb-overlays.hook
 target=$(sed -n 's/^Target = //p' "$hook")
 [[ $target == "$overlays/*/*.dtbo" ]] || fail "the overlay hook targets the overlays: $target"
 # pacman matches hook targets with fnmatch(3) and no flags: * crosses slashes.
-for path in "$overlays/t8103/collie-ane.dtbo" "$overlays/t6001-j316c/collie-ane.dtbo"; do
+for path in "$overlays/t8103/omarchy-ane.dtbo" "$overlays/t6001-j316c/omarchy-ane.dtbo"; do
   # shellcheck disable=SC2053 # the target is a pattern
   [[ $path == $target ]] || fail "the overlay hook fires on $path"
 done

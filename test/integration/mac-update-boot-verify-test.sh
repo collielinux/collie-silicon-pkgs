@@ -14,8 +14,7 @@ require_command b2sum
 # collie update runs inside the runtime's sudo boundary fixture, as upstream's
 # update-boot-verify test runs it: every step but its boot check is a stub, and
 # the boot check runs the real collie-update-boot, dispatcher and detector.
-# The fixture puts its stand-ins, cp among them, first on this shell's PATH; only
-# the update gets them, so the fixture Mac and its boot check run real commands.
+# Only the update gets the fixture's stand-ins (cp among them), not this shell.
 host_path=$PATH
 source "$COLLIE_TEST_RUNTIME/test/shell.d/fixtures/sudo-boundary-test.sh"
 PATH=$host_path
@@ -24,8 +23,7 @@ rm "$SUDO_TEST_ROOT/bin/collie-update-boot"
 for command in collie-update-boot collie-lifecycle-dispatch collie-hw-platform; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
 done
-# The update marks its first run done; the fixture leaves that step to the host,
-# so it is a recorded stub here like the others.
+# The update marks its first run with collie-done, a recorded stub here.
 ln -sfn test-step "$SUDO_TEST_ROOT/bin/collie-done"
 export COLLIE_UPDATE_LOGGED=1
 
@@ -109,28 +107,27 @@ rm "$mac_esp/EFI/Linux/collie_linux-aurora.efi"
 blocked "a missing UKI" "/boot/efi/EFI/Linux/collie_linux-aurora.efi (the Limine UKI) is missing"
 pass "apple: a wrong device tree, a stale m1n1 or a missing UKI fails the update, explained, with no reboot offered"
 
-# A boot chain its owner names in /etc/collie-mac-boot/owner-boot-chain is
-# reported, not enforced: the update finishes and offers the reboot.
-limine_mac
-rm "$mac_esp/EFI/Linux/collie_linux-aurora.efi"
-mkdir -p "$mac_root/etc/collie-mac-boot"
-printf 'a kernel and m1n1 stage 2 built by hand\n' >"$mac_root/etc/collie-mac-boot/owner-boot-chain"
-run_update aarch64-apple "$tmp/mac-boot"
-(( status == 0 )) && reboot_offered ||
-  fail "apple: an update on an owner-managed boot chain finishes and offers the reboot" "status $status: $(cat "$tmp/out" "$tmp/err")"
-grep -Fq "/boot/efi/EFI/Linux/collie_linux-aurora.efi (the Limine UKI) is missing" "$tmp/err" &&
-  grep -Fq "says this Mac's owner manages its boot chain:" "$tmp/err" && grep -Fq "a kernel and m1n1 stage 2 built by hand" "$tmp/err" &&
-  grep -Fq "To have updates verify the boot files again, remove /etc/collie-mac-boot/owner-boot-chain." "$tmp/err" ||
-  fail "apple: an owner-managed boot chain shows what the check found, that it was not verified and how to go back" "$(cat "$tmp/err")"
-! grep -Fq "The update is not finished" "$tmp/err" || fail "apple: an owner-managed boot chain does not leave the update unfinished" "$(cat "$tmp/err")"
-pass "apple: an owner-managed boot chain that fails the check warns, and the update finishes with its reboot"
+# The owner marker lets the update finish with a reboot even if the check fails.
+owner_update() {
+  local expected="Skipping boot verification: /etc/collie-mac-boot/owner-boot-chain is present; the owner manages this boot chain."
+  if [[ -n ${1:-} ]]; then
+    expected+=$'\n'"The packaged check would fail: $1. Remove the file to have updates verify again."
+  fi
+  run_update aarch64-apple "$tmp/mac-boot"
+  (( status == 0 )) && reboot_offered ||
+    fail "apple: an update on an owner-managed boot chain finishes and offers the reboot" "status $status: $(cat "$tmp/out" "$tmp/err")"
+  [[ ! -s $tmp/err ]] || fail "apple: an owner-managed chain emits no checker errors" "$(cat "$tmp/err")"
+  grep -E 'Skipping boot verification:|The packaged check would fail:|Apple Silicon boot check:|Verify the Apple Silicon boot files' "$tmp/out" >"$tmp/verification" ||
+    fail "apple: an owner-managed boot chain explains the skip" "$(cat "$tmp/out")"
+  printf '%s\n' "$expected" | diff -u - "$tmp/verification" || fail "apple: the update shows the skip and any advisory"
+}
 
 limine_mac
 mkdir -p "$mac_root/etc/collie-mac-boot"
-printf 'a kernel and m1n1 stage 2 built by hand\n' >"$mac_root/etc/collie-mac-boot/owner-boot-chain"
-run_update aarch64-apple "$tmp/mac-boot"
-(( status == 0 )) && reboot_offered ||
-  fail "apple: an update on an owner-managed boot chain that passes the check succeeds" "status $status: $(cat "$tmp/out" "$tmp/err")"
-grep -Fq "Boot files verified; /etc/collie-mac-boot/owner-boot-chain is present, so a failed check would only warn." "$tmp/out" ||
-  fail "apple: an update on an owner-managed boot chain that passes the check says the file is present" "$(cat "$tmp/out")"
-pass "apple: an owner-managed boot chain that passes the check still says the file is present"
+: >"$mac_root/etc/collie-mac-boot/owner-boot-chain"
+owner_update
+pass "apple: a passing check with the owner marker prints only the skip line and offers the reboot"
+
+rm "$mac_esp/EFI/Linux/collie_linux-aurora.efi"
+owner_update "/boot/efi/EFI/Linux/collie_linux-aurora.efi (the Limine UKI) is missing"
+pass "apple: a failing check with the owner marker prints one advisory and offers the reboot"

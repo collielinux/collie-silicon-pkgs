@@ -21,7 +21,7 @@ fi
 export HOME
 # Called directly, it re-checks the platform as the setup commands do.
 if [[ $1 == "steam" ]] && collie-hw-apple-silicon; then
-  collie-pkg-drop collie-steam-fex
+  collie-pkg-drop omarchy-steam-fex
   desktop=$HOME/.local/share/applications/steam.desktop
   if [[ -f $desktop && ! -L $desktop ]] && grep -q 'collie-launch-steam' "$desktop"; then
     rm -f -- "$desktop"

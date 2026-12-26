@@ -1,4 +1,4 @@
 # The Collie runtime CI tests the packages against: a repository and a full commit.
 # Move it deliberately, like a recipe pin. Today the first Collie that looks for
 # collie-mac and collie-mac-boot under their own names.
-collielinux/collie 0f640e00621ec17b726ed15360919c7212d019bf
+collielinux/collie 80305f67b08351793fa6fb2b041a59ce7b0b7109

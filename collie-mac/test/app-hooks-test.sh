@@ -61,9 +61,9 @@ pass "post-install gives a Chromium-family browser the Mac's decode flags, and o
 
 : >"$CALLS"
 INSTALLED="steam" "$post" steam >/dev/null
-[[ $(grep -v '^pacman -Q' "$CALLS") == $'sudo '"$stage"$'/usr/lib/collie-mac/steam-launcher\npacman -S --needed --noconfirm collie-steam-fex\ncollie-launch-steam --prepare' ]] ||
+[[ $(grep -v '^pacman -Q' "$CALLS") == $'sudo '"$stage"$'/usr/lib/collie-mac/steam-launcher\npacman -S --needed --noconfirm omarchy-steam-fex\ncollie-launch-steam --prepare' ]] ||
   fail 'post-install steam adds the FEX launcher through sudo, then prepares it' "$(cat "$CALLS")"
-if FAIL_STATUS=1 INSTALLED="steam collie-steam-fex" "$post" steam >/dev/null 2>&1; then fail 'a failed prepare fails the install'; fi
+if FAIL_STATUS=1 INSTALLED="steam omarchy-steam-fex" "$post" steam >/dev/null 2>&1; then fail 'a failed prepare fails the install'; fi
 printf '#!/bin/bash\nexit 1\n' >"$work/bin/sudo"
 : >"$CALLS"
 if INSTALLED="steam" "$post" steam >/dev/null 2>&1; then fail 'a launcher install that sudo refused fails the install'; fi
@@ -77,7 +77,7 @@ printf '[Desktop Entry]\nExec=collie-launch-steam %%U\n' >"$desktop"
 mkdir -p "$HOME/.local/share/fex-steam/steam-launcher"
 : >"$CALLS"
 "$pre" steam
-[[ $(<"$CALLS") == 'collie-pkg-drop collie-steam-fex' && ! -e $desktop && ! -e $HOME/.local/share/fex-steam ]] ||
+[[ $(<"$CALLS") == 'collie-pkg-drop omarchy-steam-fex' && ! -e $desktop && ! -e $HOME/.local/share/fex-steam ]] ||
   fail "pre-remove steam drops the launcher, the desktop entry it wrote and FEX's Steam client" "$(cat "$CALLS")"
 printf '[Desktop Entry]\nExec=my-steam %%U\n' >"$desktop"
 "$pre" steam

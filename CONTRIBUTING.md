@@ -28,7 +28,7 @@ Collie keeps no Mac code of its own. It knows which platform it runs on and give
 
 **Here, in the packages:**
 
-- `collie-mac`: the files in the platform root (key names, the notch cutouts, display and audio hints, keyrings), the Mac's services (the Wi-Fi backend and resume recovery, microphone mapping, speaker safety), its setup and app hooks, battery charge limits, and the hardware video decode default.
+- `collie-mac`: the files in the platform root (key names, the notch cutouts, display and audio hints), the Mac's services (the Wi-Fi backend and resume recovery, microphone mapping, speaker safety), its setup and app hooks, battery charge limits, and the hardware video decode default.
 - `collie-mac-boot`: the Mac's lifecycle entrypoints and boot chain: the initramfs drop-ins and vendor firmware, in-place encryption, first boot, Limine and U-Boot, update verification, update takeover, factory reset and snapshot restore checks. Moving an existing Mac onto these packages is a standalone migration, not part of either package.
 
 **Some examples:**
@@ -60,7 +60,7 @@ Bugs go to [the issue tracker](https://github.com/collielinux/collie-silicon-pkg
 
 ## Releases
 
-- `collie-mac` uses semver in its `version` file. Bump it in the pull request that changes behaviour.
+- `collie-mac` uses semver in its `version` file. Pull requests don't change it: a release bumps it in a pull request of its own, from a branch named `release/collie-mac-<the new version>` that changes nothing else, and CI fails any other pull request that touches the file.
 - `collie-mac-boot` is versioned by the UTC date of the commit its recipe pins; there is nothing to bump.
 - A release is tagged per package, `collie-mac-v1.2.3` or `collie-mac-boot-v20261010`, and tags are never moved.
 - Recipes in collielinux/collie-pkgs pin full commit SHAs. `tools/release/mac-release` opens the pull request that moves them.

@@ -10,13 +10,13 @@ Encryption on a Mac is chosen in the installer and carried out on the Mac's firs
 
 Choose encryption in the installer. The image is written unencrypted, with a temporary install key for the first boot. On that boot, from the initramfs and before the root is mounted, the root file system is converted to LUKS in place: it is shrunk, re-encrypted and its boot entries and initramfs are rebuilt to unlock it. The conversion keeps a recovery journal on the boot partition, so an interrupted conversion can be picked up again.
 
-A Mac that was not asked to encrypt is never touched. The conversion needs a marker the installer writes and refuses to run without it.
+The first boot encrypts unless the installer recorded that you said no. The installer leaves that choice on the EFI system partition, and if it is missing the first boot encrypts. A no is kept on the boot partition, so it holds through a factory reset. Only the first boot of a freshly written image converts, so a Mac that is already installed is never touched.
 
 ## First boot: your password
 
 Owner provisioning then asks for your name and password, as on x86. On an encrypted Mac it also makes your password the disk password and removes the temporary install key, so no key from the image can unlock your disk. As on x86, that one password unlocks the disk and logs in your account and root; there is no separate recovery key.
 
-The next boot unlocks the disk with your password. At the prompt the built-in keyboard and trackpad work, because their drivers are loaded early in the initramfs. A Bluetooth keyboard does not, just as on x86: use the built-in keyboard or a wired one.
+The next boot unlocks the disk with your password. At the prompt the built-in keyboard and trackpad work, because their drivers are loaded early in the initramfs. A Bluetooth keyboard does not, just as on x86: use the built-in keyboard or a wired one. By default, a wrong password simply prompts again without a three-attempt lockout; if disk unlock exits with an error (for example under an owner-configured retry limit), the splash stops its progress bar and shows an error message on the splash and console instead of hanging silently.
 
 ## Changing passwords
 
@@ -39,7 +39,9 @@ If a bug ever writes that shared state wrongly, the enclave stops accepting it a
 - With FileVault on, macOS can't unlock its disk and won't start, and the startup picker may not open. Getting the Mac back takes a DFU restore, which erases it.
 - With FileVault off, macOS resets its keychain and Touch ID fingerprints and shows a warning.
 
-On a MacBook Neo, setup also reads the sensor's key from the factory records the installer left on the boot partition, into a firmware file only root can read. Turning Touch ID off deletes that file.
+On a MacBook Neo, a 16-inch MacBook Pro with M4 Pro or M4 Max, or a 13-inch MacBook Air with M4, setup also reads the sensor's key (and on the M4s its calibration) from the factory records the installer left on the boot partition, into firmware files only root can read. Turning Touch ID off deletes those files, and turning it on again rebuilds them.
+
+After five fingerprints that don't match, Touch ID locks, and it stays locked after a restart, as on macOS. Your password at the login screen, a console login, a `sudo` prompt or an administrator dialog unlocks it again. The lock screen's password doesn't yet, so use one of those once if Touch ID keeps refusing your finger.
 
 Turning Touch ID off later removes your fingerprints and stops the driver loading. The key store stays.
 

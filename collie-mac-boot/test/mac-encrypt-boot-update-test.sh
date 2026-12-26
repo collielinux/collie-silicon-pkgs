@@ -15,7 +15,7 @@ printf 'dummy-key' >"$BOOT_KEY"
 cryptsetup() { echo dummy-uuid; }
 collie_mac_encrypt_fail() { echo "$*" >&2; exit 71; }
 collie_mac_encrypt_write_state() { echo "phase=$1" >>"$calls"; }
-for fn in open resize_luks mount_opened set_grub_cmdline esp_writable bind_chroot umount_root esp_readonly; do
+for fn in open resize_luks mount_opened resize_btrfs set_grub_cmdline esp_writable bind_chroot umount_root esp_readonly; do
   eval "collie_mac_encrypt_$fn() { :; }"
 done
 collie_mac_encrypt_remove_recovery_backup() { :; }

@@ -1,10 +1,13 @@
 # Sourced by check. Lists are relative to the repository root.
 lists=(install/collie-base.packages install/collie-aarch64.packages install/collie-aarch64-apple.packages)
-# The image's kernel, boot chain and Asahi platform packages.
-packages=(collie-desktop collie-settings collie-mac-boot linux-aurora linux-aurora-headers m1n1-aurora uboot-asahi
-  limine limine-mkinitcpio-hook limine-snapper-sync asahi-alarm-keyring asahi-bless asahi-desktop-meta
-  asahi-fwextract asahi-scripts alsa-ucm-conf-asahi lzfse startup-disk tiny-dfr)
-forbidden_repos=(collie-aarch64)
-transitions=(collie-desktop collie-settings collie-mac collie-mac-boot linux-aurora m1n1-aurora uboot-asahi
+# The image's kernel, boot chain and Apple platform packages.
+# Aurora's Mesa is named as the image builder names it: as collie-mac's
+# dependency alone it comes after stock mesa was picked, and conflicts with it.
+packages=(collie-desktop collie-settings collie-mac-boot linux-aurora linux-aurora-headers aura uboot-aurora
+  limine limine-mkinitcpio-hook limine-snapper-sync aurora-bless
+  mesa-aurora vulkan-aurora
+  aurora-fwextract aurora-scripts alsa-ucm-conf-aurora lzfse)
+forbidden_repos=('asahi*' collie-aarch64)
+transitions=(collie-desktop collie-settings collie-mac collie-mac-boot linux-aurora aura uboot-aurora
   niri limine-mkinitcpio-hook)
 kernel=linux-aurora

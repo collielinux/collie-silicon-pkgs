@@ -89,7 +89,7 @@ dtb_overlays_update_m1n1
 [[ -z ${DTBS:-} ]] || fail "with no overlays, update-m1n1 keeps its DTBS default"
 pass "no overlays change nothing"
 
-overlay t8103 collie-ane apple,t8103-ane skip
+overlay t8103 omarchy-ane apple,t8103-ane skip
 mapfile -t result < <(dtb_overlays_apply "$tmp/out" "${stock[@]}")
 [[ ${result[0]} == "$dtbs/t6001-j316c.dtb" ]] || fail "a t8103 overlay leaves a t6001 device tree alone"
 [[ ${result[1]} == "$tmp/out/t8103-j274.dtb" && ${result[2]} == "$tmp/out/t8103-j293.dtb" ]] ||
@@ -145,6 +145,23 @@ DTS
     fail "a \"$unavailable\" node does not have the compatible"
 done
 pass "only a node with no status, \"okay\" or \"ok\" has the compatible"
+
+# collie-apple-silicon-boot-check runs under pipefail. A match early in a
+# device tree larger than a pipe buffer is still a match: if awk stopped
+# reading, dtc would die of SIGPIPE and the pipeline would report a miss.
+{
+  printf '/dts-v1/;\n/ {\n  compatible = "apple,j293", "apple,t8103";\n'
+  printf '  ane@1000 { compatible = "apple,t8103-ane"; };\n'
+  for i in $(seq 1 8000); do
+    printf '  padding%d { compatible = "collie,test-padding"; };\n' "$i"
+  done
+  printf '};\n'
+} | dtc -q -I dts -O dtb -o "$tmp/large.dtb" -
+(( $(dtc -q -I dtb -O dts -o - "$tmp/large.dtb" | wc -c) > 262144 )) ||
+  fail "the large device tree's source is larger than a pipe buffer"
+(set -o pipefail; dtb_overlays_has_compatible "$tmp/large.dtb" apple,t8103-ane) ||
+  fail "under pipefail, an early match in a large device tree has the compatible"
+pass "under pipefail, an early match in a large device tree has the compatible"
 
 # A kernel that ships the node disabled does not keep the overlay out: the
 # overlay merges into the node and enables it in place.

@@ -1,0 +1,13 @@
+# Update an untouched earlier collie-mac /etc/mpv/mpv.conf default after an
+# collie-mac install or upgrade. Administrator edits and symlinks are preserved.
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = collie-mac
+
+[Action]
+Description = Updating untouched collie-mac mpv default...
+When = PostTransaction
+# Skipped in a chroot or an unbooted root; never fails the transaction.
+Exec = /usr/bin/sh -c 'systemd-detect-virt --quiet --chroot || ! systemd-notify --booted || /usr/lib/collie-mac/mpv-default-sync || true'

@@ -30,8 +30,15 @@ STUB
 chmod +x "$test_tmp/bin/collie-mac-kernel"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH" TEST_CALLS="$test_tmp/calls"
 export COLLIE_GRUB_DEFAULT="$test_tmp/grub" COLLIE_GRUB_CONSOLE_PENDING="$test_tmp/state/pending"
+export COLLIE_CRYPTTAB_INITRAMFS="$test_tmp/crypttab.initramfs" COLLIE_CRYPTTAB="$test_tmp/crypttab"
 export COLLIE_MKINITCPIO_CONF_DIR="$test_tmp/mkinitcpio.conf.d" COLLIE_MKINITCPIO_PRESET_DIR="$test_tmp/presets"
 export COLLIE_MKINITCPIO_KERNEL=linux-asahi
+# No host device tree, systemd or kernel parameters: the M4 cases write their own.
+printf '#!/bin/bash\nexit "${TEST_CHROOT:-1}"\n' >"$test_tmp/bin/systemd-detect-virt"
+chmod +x "$test_tmp/bin/systemd-detect-virt"
+mkdir -p "$test_tmp/run-systemd"
+export COLLIE_SYSTEMD_RUN="$test_tmp/run-systemd" COLLIE_DEVICE_TREE_COMPATIBLE="$test_tmp/compatible"
+export COLLIE_APPLE_DART_PARAMETERS="$test_tmp/apple_dart"
 systemd_conf="$ROOT/test/fixtures/mkinitcpio/systemd.conf"
 busybox_conf="$ROOT/test/fixtures/mkinitcpio/busybox-encrypt.conf"
 run() {
@@ -125,6 +132,88 @@ grep -Fxq 'GRUB_CMDLINE_LINUX="zswap.enabled=0 rootflags=x-systemd.device-timeou
   fail "an unreadable configuration keeps the wait, as every image boots systemd" "$(cat "$test_tmp/grub")"
 pass "the initramfs kind comes from the preset, mkinitcpio.conf and its drop-ins in mkinitcpio's order"
 
+# The M4 Macs' native display: both switches, only where the running kernel has them.
+display='apple_dart.j713_dcp=1 apple_dart.j713_display=1'
+printf 'apple,j604\0apple,t8132\0apple,arm-platform\0' >"$test_tmp/compatible"
+mkdir -p "$COLLIE_APPLE_DART_PARAMETERS"
+touch "$COLLIE_APPLE_DART_PARAMETERS/j713_dcp" "$COLLIE_APPLE_DART_PARAMETERS/j713_display"
+rm -f "$TEST_CALLS"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.uuid=luks-id rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n' >"$test_tmp/grub"
+if TEST_UPDATE_FAILURE=7 TEST_NOT_LIMINE=0 run; then fail "a failed M4 rebuild is reported"; fi
+[[ -e $COLLIE_GRUB_CONSOLE_PENDING ]] || fail "a failed M4 rebuild stays pending"
+grep -Fxq "GRUB_CMDLINE_LINUX=\"rd.luks.uuid=luks-id rootflags=subvol=@,x-systemd.device-timeout=0 $display\"" "$test_tmp/grub" ||
+  fail "an M4 gets both display switches after its own options" "$(cat "$test_tmp/grub")"
+TEST_NOT_LIMINE=0 run
+[[ ! -e $COLLIE_GRUB_CONSOLE_PENDING ]] || fail "a successful M4 retry clears the pending state"
+[[ $(tail -n 1 "$TEST_CALLS") == collie-mac-boot-update ]] || fail "an M4 on Limine rebuilds its UKI"
+cp "$test_tmp/grub" "$test_tmp/m4-configured"
+calls=$(wc -l <"$TEST_CALLS")
+run
+cmp -s "$test_tmp/grub" "$test_tmp/m4-configured" || fail "the M4 defaults are idempotent"
+[[ $(wc -l <"$TEST_CALLS") == "$calls" ]] || fail "a configured M4 is not rebuilt again"
+pass "an M4 whose kernel has the display switches gets both, with retry and idempotence"
+
+printf 'UUID=test-root / btrfs subvol=@ 0 0\n' >"$test_tmp/fstab"
+printf 'KERNEL_CMDLINE[default]=""\n' >"$test_tmp/limine"
+mkdir -p "$test_tmp/limine-entry-tool.d"
+COLLIE_LIMINE_DEFAULT="$test_tmp/limine" COLLIE_FSTAB="$test_tmp/fstab" COLLIE_LIMINE_DROPINS="$test_tmp/limine-entry-tool.d" \
+  bash "$ROOT/bin/collie-mac-limine-cmdline"
+grep -Eq "^KERNEL_CMDLINE\[default\]\+?=\".* $display quiet splash\"$" "$test_tmp/limine" ||
+  fail "Limine's entry gets the display switches from the GRUB defaults" "$(cat "$test_tmp/limine")"
+[[ $(grep -o 'apple_dart\.j713_d' "$test_tmp/limine" | wc -l) == 2 ]] || fail "Limine carries each switch once"
+pass "the shared GRUB defaults carry the display switches into Limine"
+
+# A Collie image's first boot: the defaults finalize-root writes.
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="zswap.enabled=0 rootfstype=btrfs"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=0"\n' >"$test_tmp/grub"
+run
+grep -Fxq "GRUB_CMDLINE_LINUX=\"zswap.enabled=0 rootfstype=btrfs rootflags=x-systemd.device-timeout=0 $display\"" "$test_tmp/grub" ||
+  fail "an image's first boot on an M4 gets the switches with the root wait" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX=""\n' >"$test_tmp/grub"
+MKINITCPIO_CONF=$busybox_conf run
+grep -Fxq "GRUB_CMDLINE_LINUX=\"$display\"" "$test_tmp/grub" || fail "a busybox M4 gets the switches alone" "$(cat "$test_tmp/grub")"
+pass "an image's first boot and a busybox initramfs get the switches"
+
+for choice in apple_dart.j713_dcp=0 apple_dart.j713_display=0 apple-dart.j713-dcp=0 apple_dart.j713_display apple_dart.j713_dcp=1; do
+  for variable in GRUB_CMDLINE_LINUX GRUB_CMDLINE_LINUX_DEFAULT; do
+    if [[ $variable == "GRUB_CMDLINE_LINUX" ]]; then
+      printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rootflags=subvol=@,x-systemd.device-timeout=0 %s"\n' "$choice" >"$test_tmp/grub"
+    else
+      printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rootflags=subvol=@,x-systemd.device-timeout=0"\n' >"$test_tmp/grub"
+      printf '%s="quiet %s"\n' "$variable" "$choice" >>"$test_tmp/grub"
+    fi
+    cp "$test_tmp/grub" "$test_tmp/owner"
+    run
+    cmp -s "$test_tmp/grub" "$test_tmp/owner" || fail "the owner's $choice in $variable keeps both switches as they are" "$(cat "$test_tmp/grub")"
+  done
+done
+pass "an owner's own value for either switch, in either variable, is kept and nothing is added"
+
+no_display() {
+  printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rootflags=subvol=@,x-systemd.device-timeout=0"\n' >"$test_tmp/grub"
+  cp "$test_tmp/grub" "$test_tmp/before"
+  run
+  cmp -s "$test_tmp/grub" "$test_tmp/before" || fail "$1" "$(cat "$test_tmp/grub")"
+}
+rm "$COLLIE_APPLE_DART_PARAMETERS/j713_display"
+no_display "a kernel with only one switch gets neither"
+rm -r "$COLLIE_APPLE_DART_PARAMETERS"
+no_display "a kernel without the switches gets nothing"
+mkdir -p "$COLLIE_APPLE_DART_PARAMETERS"
+touch "$COLLIE_APPLE_DART_PARAMETERS/j713_dcp" "$COLLIE_APPLE_DART_PARAMETERS/j713_display"
+printf 'apple,j613\0apple,t8122\0apple,arm-platform\0' >"$test_tmp/compatible"
+no_display "an M3 Air gets nothing"
+printf 'apple,j604\0apple,t8132x\0' >"$test_tmp/compatible"
+no_display "only the whole compatible apple,t8132 counts"
+rm "$test_tmp/compatible"
+no_display "a Mac without a readable device tree gets nothing"
+printf 'apple,j604\0apple,t8132\0apple,arm-platform\0' >"$test_tmp/compatible"
+TEST_CHROOT=0 no_display "a chroot gets nothing"
+COLLIE_SYSTEMD_RUN="$test_tmp/no-systemd" no_display "a root without a booted systemd gets nothing"
+COLLIE_MAC_IMAGE_BUILD=1 no_display "an image build gets nothing"
+pass "nothing changes without both switches in the running kernel, off an M4, or outside the booted Mac"
+
+# Off an M4 from here, so the display switches stay out of these lines.
+rm -f "$test_tmp/compatible"
 # Aurora uses host mixed-page support; Asahi's muvm Steam path does not.
 cat >"$test_tmp/bin/collie-mac-kernel" <<'STUB'
 #!/bin/bash
@@ -157,7 +246,7 @@ grep -Exq 'KERNEL_CMDLINE\[default\]\+?="root=UUID=test-root rw rootflags=subvol
 [[ $(grep -o 'user4k=' "$test_tmp/limine" | wc -l) == 1 ]] || fail "Limine carries user4k once"
 pass "the shared GRUB defaults carry user4k into Limine"
 
-# An Collie Mac image's first boot: the defaults finalize-root writes.
+# A Collie Mac image's first boot: the defaults finalize-root writes.
 printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="zswap.enabled=0 rootfstype=btrfs"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=0"\n' >"$test_tmp/grub"
 TEST_NOT_LIMINE=0 run
 grep -Fxq 'GRUB_CMDLINE_LINUX="zswap.enabled=0 rootfstype=btrfs rootflags=x-systemd.device-timeout=0 user4k=on"' "$test_tmp/grub" ||
@@ -186,3 +275,63 @@ printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX=""\n' >"$test_tmp/grub"
 MKINITCPIO_CONF=$busybox_conf run
 grep -Fxq 'GRUB_CMDLINE_LINUX="user4k=on"' "$test_tmp/grub" || fail "busybox Aurora gets user4k without the systemd root wait"
 pass "user4k is Aurora-specific and works with a busybox initramfs"
+
+# An Aurora M4 gets the user4k word and both display switches in one line.
+printf 'apple,j604\0apple,t8132\0apple,arm-platform\0' >"$test_tmp/compatible"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.uuid=luks-id rootflags=subvol=@"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n' >"$test_tmp/grub"
+TEST_KERNEL=linux-aurora run
+grep -Fxq "GRUB_CMDLINE_LINUX=\"rd.luks.uuid=luks-id rootflags=subvol=@,x-systemd.device-timeout=0 user4k=on $display\"" "$test_tmp/grub" ||
+  fail "an Aurora M4 gets user4k=on, then both display switches" "$(cat "$test_tmp/grub")"
+cp "$test_tmp/grub" "$test_tmp/aurora-m4"
+calls=$(wc -l <"$TEST_CALLS")
+TEST_KERNEL=linux-aurora run
+cmp -s "$test_tmp/grub" "$test_tmp/aurora-m4" || fail "a second Aurora M4 run changes nothing" "$(cat "$test_tmp/grub")"
+[[ $(wc -l <"$TEST_CALLS") == "$calls" ]] || fail "a configured Aurora M4 is not rebuilt again"
+pass "an Aurora M4 gets user4k and the display switches together, and a second run is a no-op"
+
+# Encrypted systemd roots get tries=0 in GRUB_CMDLINE_LINUX unless tries= is set.
+luks_uuid=1111aaaa-2222-bbbb-3333-cccc4444dddd
+printf 'apple,j314\0apple,t6000\0apple,arm-platform\0' >"$test_tmp/compatible"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n' "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+grep -Fxq "GRUB_CMDLINE_LINUX=\"rd.luks.name=$luks_uuid=root rootflags=subvol=@,x-systemd.device-timeout=0 rd.luks.options=$luks_uuid=tries=0\"" "$test_tmp/grub" ||
+  fail "an encrypted systemd root gets tries=0" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rd.luks.options=%s=discard rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n' "$luks_uuid" "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+grep -Fq "rd.luks.options=$luks_uuid=discard,tries=0" "$test_tmp/grub" ||
+  fail "existing UUID options keep discard and gain tries=0" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash rd.luks.options=%s=discard"\n' "$luks_uuid" "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+grep -Fxq "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash rd.luks.options=$luks_uuid=discard,tries=0\"" "$test_tmp/grub" &&
+  grep -Fxq "GRUB_CMDLINE_LINUX=\"rd.luks.name=$luks_uuid=root rootflags=subvol=@,x-systemd.device-timeout=0 rd.luks.options=$luks_uuid=tries=0\"" "$test_tmp/grub" ||
+  fail "root options in GRUB_CMDLINE_LINUX_DEFAULT gain tries=0 in place and recovery gets tries=0 too" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rd.luks.options=%s=tries=5 rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash rd.luks.options=%s=discard"\n' "$luks_uuid" "$luks_uuid" "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+grep -Fxq "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash rd.luks.options=$luks_uuid=discard,tries=0\"" "$test_tmp/grub" &&
+  grep -Fxq "GRUB_CMDLINE_LINUX=\"rd.luks.name=$luks_uuid=root rd.luks.options=$luks_uuid=tries=5 rootflags=subvol=@,x-systemd.device-timeout=0\"" "$test_tmp/grub" ||
+  fail "updating _DEFAULT preserves an explicit tries=5 in GRUB_CMDLINE_LINUX" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rd.luks.options=readonly,tries=5 rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash rd.luks.options=discard"\n' "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+grep -Fxq "GRUB_CMDLINE_LINUX=\"rd.luks.name=$luks_uuid=root rd.luks.options=readonly,tries=5 rootflags=subvol=@,x-systemd.device-timeout=0\"" "$test_tmp/grub" &&
+  grep -Fxq "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash rd.luks.options=discard rd.luks.options=$luks_uuid=discard,tries=0\"" "$test_tmp/grub" ||
+  fail "normal-only global option in _DEFAULT never overwrites GRUB_CMDLINE_LINUX recovery policy" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT='\''quiet dyndbg="file drivers/usb/* +p" rd.luks.options=%s=discard'\''\n' "$luks_uuid" "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+bash -n "$test_tmp/grub" &&
+  grep -Fxq "GRUB_CMDLINE_LINUX_DEFAULT='quiet dyndbg=\"file drivers/usb/* +p\" rd.luks.options=$luks_uuid=discard,tries=0'" "$test_tmp/grub" ||
+  fail "single-quoted GRUB_CMDLINE_LINUX_DEFAULT with inner double quotes stays valid shell" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash rd.luks.options=tries=+5"\n' "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+! grep -Fq 'tries=0' "$test_tmp/grub" || fail "explicit tries=+5 in GRUB_CMDLINE_LINUX_DEFAULT is preserved" "$(cat "$test_tmp/grub")"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rd.luks.options=%s=tries=08 rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n' "$luks_uuid" "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+grep -Fq "rd.luks.options=$luks_uuid=tries=08,tries=0" "$test_tmp/grub" || fail "invalid tries=08 still receives tries=0" "$(cat "$test_tmp/grub")"
+printf 'root UUID=%s none tries=5\n' "$luks_uuid" >"$test_tmp/crypttab.initramfs"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root rootflags=subvol=@,x-systemd.device-timeout=0"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n' "$luks_uuid" >"$test_tmp/grub"
+TEST_KERNEL=linux-asahi run
+! grep -Fq 'rd.luks.options=' "$test_tmp/grub" || fail "owner crypttab.initramfs root entry is preserved" "$(cat "$test_tmp/grub")"
+rm -f "$test_tmp/crypttab.initramfs"
+printf 'GRUB_VIDEO_BACKEND="efi_gop"\nGRUB_CMDLINE_LINUX="rd.luks.name=%s=root"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n' "$luks_uuid" >"$test_tmp/grub"
+MKINITCPIO_CONF=$busybox_conf TEST_KERNEL=linux-asahi run
+! grep -Fq 'rd.luks.options=' "$test_tmp/grub" || fail "busybox initramfs gets no sd-encrypt tries=0" "$(cat "$test_tmp/grub")"
+pass "encrypted systemd roots get tries=0 in GRUB defaults while preserving owner choices and busybox installs"

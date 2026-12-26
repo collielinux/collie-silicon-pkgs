@@ -25,7 +25,7 @@ for entry in collie-provision-owner collie-system-factory-reset; do
       fail "$entry leaves $pattern to the boot package" "$(grep -Fn -- "$pattern" "$ROOT/bin/$entry")"
   done
 done
-for operation in provision-prepare provision-commit provision-verify reset-prepare reset-verify reset-commit reset-rollback luks-slots; do
+for operation in provision-prepare provision-commit provision-verify reset-check reset-prepare reset-verify reset-commit reset-rollback luks-slots; do
   [[ -x $work/stage/usr/lib/collie/mac-boot/$operation ]] || fail "collie-mac-boot ships $operation"
 done
 dispatched=$(grep -o 'collie-lifecycle-dispatch" \(--resolve \)\?[a-z-]*' "$ROOT/bin/collie-provision-owner" | awk '{ print $NF }' | sort -u)

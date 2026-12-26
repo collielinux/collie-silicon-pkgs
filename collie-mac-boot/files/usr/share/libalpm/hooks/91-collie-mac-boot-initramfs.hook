@@ -2,11 +2,15 @@
 Type = Path
 Operation = Install
 Operation = Upgrade
+Target = etc/mkinitcpio.conf.d/00-collie-hooks.conf
+Target = etc/mkinitcpio.conf.d/collie_*.conf
 Target = etc/mkinitcpio.conf.d/90-collie-mac.conf
 Target = etc/mkinitcpio.conf.d/91-collie-mac-encrypt.conf
+Target = etc/mkinitcpio.conf.d/92-collie-mac-cpufreq.conf
 Target = etc/mkinitcpio.conf.d/92-collie-mac-hid.conf
 Target = etc/mkinitcpio.conf.d/92-collie-mac-kbd-backlight.conf
 Target = etc/mkinitcpio.conf.d/92-collie-mac-pmp.conf
+Target = etc/mkinitcpio.conf.d/92-collie-mac-display-gate.conf
 Target = etc/mkinitcpio.conf.d/93-collie-mac-plymouth.conf
 Target = etc/mkinitcpio.conf.d/94-collie-mac-vconsole.conf
 Target = usr/lib/udev/rules.d/90-collie-mac-kbd-backlight.rules

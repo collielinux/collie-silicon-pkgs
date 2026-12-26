@@ -14,15 +14,28 @@ build() {
         add_binary "$binary"
     done
 
+    if declare -F add_systemd_unit >/dev/null; then
+        add_systemd_unit cryptsetup-pre.target
+    elif [[ -f /usr/lib/systemd/system/cryptsetup-pre.target ]]; then
+        add_file /usr/lib/systemd/system/cryptsetup-pre.target
+    fi
+
     add_file /usr/lib/collie/initcpio/collie-mac-encrypt
     add_file /usr/lib/collie/initcpio/collie-mac-encrypt.service \
         /usr/lib/systemd/system/collie-mac-encrypt.service 644
     add_symlink /usr/lib/systemd/system/initrd-root-device.target.requires/collie-mac-encrypt.service \
         ../collie-mac-encrypt.service
+    add_file /usr/lib/collie/initcpio/collie-mac-encrypt-cryptsetup.conf \
+        /usr/lib/systemd/system/systemd-cryptsetup@.service.d/collie-mac-encrypt.conf 644
     add_file /usr/lib/collie/initcpio/collie-mac-encrypt-keydev.conf \
         '/usr/lib/systemd/system/run-systemd-cryptsetup-keydev\x2droot.mount.d/collie-mac-encrypt.conf' 644
     add_file /usr/lib/collie/initcpio/collie-mac-encrypt-keydev-umount.conf \
         /usr/lib/systemd/system/keydev-root-umount.service.d/collie-mac-encrypt.conf 644
+    add_file /usr/lib/collie/initcpio/collie-mac-unlock-failed
+    add_file /usr/lib/collie/initcpio/collie-mac-unlock-failed.service \
+        /usr/lib/systemd/system/collie-mac-unlock-failed.service 644
+    add_file /usr/lib/collie/initcpio/collie-mac-unlock-failure.conf \
+        /usr/lib/systemd/system/systemd-cryptsetup@root.service.d/collie-mac-unlock-failure.conf 644
 
     # Snapshot boots from the GRUB menu (grub-btrfs) mount read-only history;
     # the overlay unit makes that boot writable in a tmpfs for the session.
