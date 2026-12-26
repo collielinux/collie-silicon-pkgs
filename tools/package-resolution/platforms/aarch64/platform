@@ -1,6 +1,6 @@
 # Sourced by check. Lists are relative to the repository root.
-lists=(install/omarchy-base.packages install/omarchy-aarch64.packages)
-packages=(omarchy omarchy-settings linux)
-forbidden_repos=('asahi*' omarchy-aarch64)
+lists=(install/collie-base.packages install/collie-aarch64.packages)
+packages=(collie collie-settings linux)
+forbidden_repos=('asahi*' collie-aarch64)
 forbidden_packages=("${mac_only[@]}")
-transitions=(omarchy omarchy-settings)
+transitions=(collie collie-settings)

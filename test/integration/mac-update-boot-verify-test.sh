@@ -1,5 +1,5 @@
 #!/bin/bash
-# omarchy update's boot verification running omarchy-mac-boot's real update-verify
+# collie update's boot verification running collie-mac-boot's real update-verify
 # on a fixture Limine Mac: a coherent chain passes, an incoherent one fails the update.
 
 set -euo pipefail
@@ -7,34 +7,41 @@ set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/runtime-test.sh"
 source "$BOOT/test/fixtures/limine-mac.sh"
 
-require_platform_fixtures "omarchy update's boot checks on platform fixtures"
+require_platform_fixtures "collie update's boot checks on platform fixtures"
 require_command gzip
 require_command b2sum
 
-# omarchy update runs inside the runtime's sudo boundary fixture, as upstream's
+# collie update runs inside the runtime's sudo boundary fixture, as upstream's
 # update-boot-verify test runs it: every step but its boot check is a stub, and
-# the boot check runs the real omarchy-update-boot, dispatcher and detector.
-source "$OMARCHY_TEST_RUNTIME/test/shell.d/fixtures/sudo-boundary-test.sh"
-copy_boundary_file bin/omarchy-update
-rm "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
-for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform; do
+# the boot check runs the real collie-update-boot, dispatcher and detector.
+# The fixture puts its stand-ins, cp among them, first on this shell's PATH; only
+# the update gets them, so the fixture Mac and its boot check run real commands.
+host_path=$PATH
+source "$COLLIE_TEST_RUNTIME/test/shell.d/fixtures/sudo-boundary-test.sh"
+PATH=$host_path
+copy_boundary_file bin/collie-update
+rm "$SUDO_TEST_ROOT/bin/collie-update-boot"
+for command in collie-update-boot collie-lifecycle-dispatch collie-hw-platform; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
 done
-export OMARCHY_UPDATE_LOGGED=1
+# The update marks its first run done; the fixture leaves that step to the host,
+# so it is a recorded stub here like the others.
+ln -sfn test-step "$SUDO_TEST_ROOT/bin/collie-done"
+export COLLIE_UPDATE_LOGGED=1
 
 tmp=$boundary_tmp/mac-update
 mkdir -p "$tmp"
 fake_platform "$tmp/aarch64-apple" "$(runtime_platform aarch64-apple)"
 
-# omarchy update -y on platform $1, with the boot package's entrypoints in the
-# lifecycle root $2. The update's PATH is fixed, so uname goes beside the stubs.
+# collie update -y on platform $1, with the boot package's entrypoints in the
+# lifecycle root $2, with the stand-ins first on its PATH and uname beside them.
 run_update() {
   local platform=$1 lifecycle=$2
   reset_boundary
   cp "$tmp/$platform/bin/uname" "$SUDO_TEST_ROOT/bin/uname"
   status=0
-  OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
-    "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$tmp/out" 2>"$tmp/err" || status=$?
+  PATH="$SUDO_TEST_ROOT/bin:$PATH" COLLIE_PROC_ROOT="$tmp/$platform/proc" COLLIE_LIFECYCLE_ROOT="$lifecycle" \
+    "$SUDO_TEST_ROOT/bin/collie-update" -y >"$tmp/out" 2>"$tmp/err" || status=$?
 }
 
 ran() {
@@ -42,14 +49,14 @@ ran() {
 }
 
 reboot_offered() {
-  ran 'omarchy-update-restart --reboot-only'
+  ran 'collie-update-restart --reboot-only'
 }
 
-# omarchy-mac-boot's own update-verify, on the fixture Mac. The dispatcher runs
+# collie-mac-boot's own update-verify, on the fixture Mac. The dispatcher runs
 # entrypoints with an empty environment, so this one puts the fixture's back
 # before it runs the real entrypoint and boot check. $1 is the running kernel.
 mac_boot_package() {
-  local lifecycle=$tmp/mac-boot entrypoint=$tmp/mac-boot/usr/lib/omarchy/mac-boot/update-verify
+  local lifecycle=$tmp/mac-boot entrypoint=$tmp/mac-boot/usr/lib/collie/mac-boot/update-verify
   rm -rf "$lifecycle"
   mkdir -p "${entrypoint%/*}"
   {
@@ -62,7 +69,7 @@ mac_boot_package() {
 }
 
 
-# omarchy-mac-boot's update-verify on a Limine Mac, end to end.
+# collie-mac-boot's update-verify on a Limine Mac, end to end.
 limine_mac_init "$tmp/mac"
 limine_mac
 mac_boot_package
@@ -83,7 +90,7 @@ blocked() {
   run_update aarch64-apple "$tmp/mac-boot"
   (( status == 1 )) || fail "apple: $description fails the update" "status $status: $(cat "$tmp/err")"
   ! reboot_offered || fail "apple: $description offers no reboot"
-  ran 'omarchy-update-stay-awake stop' || fail "apple: $description still releases Stay Awake" "$(cat "$SUDO_TEST_LOG")"
+  ran 'collie-update-stay-awake stop' || fail "apple: $description still releases Stay Awake" "$(cat "$SUDO_TEST_LOG")"
   grep -Fq "$reason" "$tmp/err" || fail "apple: $description is explained" "$(cat "$tmp/err")"
   grep -Fq "do not reboot yet" "$tmp/err" && grep -Fq "The update is not finished" "$tmp/err" ||
     fail "apple: $description says the update is not finished and not to reboot" "$(cat "$tmp/err")"
@@ -98,32 +105,32 @@ printf 'm1n1 stage 2 from the previous m1n1-aurora\n' >"$tmp/m1n1.bin"
 limine_mac_boot_bin "$tmp/m1n1.bin" "${mac_dtbs[@]}"
 blocked "a stale m1n1" "m1n1/boot.bin on the system ESP (/boot/efi) is not m1n1"
 limine_mac
-rm "$mac_esp/EFI/Linux/omarchy_linux-aurora.efi"
-blocked "a missing UKI" "/boot/efi/EFI/Linux/omarchy_linux-aurora.efi (the Limine UKI) is missing"
+rm "$mac_esp/EFI/Linux/collie_linux-aurora.efi"
+blocked "a missing UKI" "/boot/efi/EFI/Linux/collie_linux-aurora.efi (the Limine UKI) is missing"
 pass "apple: a wrong device tree, a stale m1n1 or a missing UKI fails the update, explained, with no reboot offered"
 
-# A boot chain its owner names in /etc/omarchy-mac-boot/owner-boot-chain is
+# A boot chain its owner names in /etc/collie-mac-boot/owner-boot-chain is
 # reported, not enforced: the update finishes and offers the reboot.
 limine_mac
-rm "$mac_esp/EFI/Linux/omarchy_linux-aurora.efi"
-mkdir -p "$mac_root/etc/omarchy-mac-boot"
-printf 'a kernel and m1n1 stage 2 built by hand\n' >"$mac_root/etc/omarchy-mac-boot/owner-boot-chain"
+rm "$mac_esp/EFI/Linux/collie_linux-aurora.efi"
+mkdir -p "$mac_root/etc/collie-mac-boot"
+printf 'a kernel and m1n1 stage 2 built by hand\n' >"$mac_root/etc/collie-mac-boot/owner-boot-chain"
 run_update aarch64-apple "$tmp/mac-boot"
 (( status == 0 )) && reboot_offered ||
   fail "apple: an update on an owner-managed boot chain finishes and offers the reboot" "status $status: $(cat "$tmp/out" "$tmp/err")"
-grep -Fq "/boot/efi/EFI/Linux/omarchy_linux-aurora.efi (the Limine UKI) is missing" "$tmp/err" &&
+grep -Fq "/boot/efi/EFI/Linux/collie_linux-aurora.efi (the Limine UKI) is missing" "$tmp/err" &&
   grep -Fq "says this Mac's owner manages its boot chain:" "$tmp/err" && grep -Fq "a kernel and m1n1 stage 2 built by hand" "$tmp/err" &&
-  grep -Fq "To have updates verify the boot files again, remove /etc/omarchy-mac-boot/owner-boot-chain." "$tmp/err" ||
+  grep -Fq "To have updates verify the boot files again, remove /etc/collie-mac-boot/owner-boot-chain." "$tmp/err" ||
   fail "apple: an owner-managed boot chain shows what the check found, that it was not verified and how to go back" "$(cat "$tmp/err")"
 ! grep -Fq "The update is not finished" "$tmp/err" || fail "apple: an owner-managed boot chain does not leave the update unfinished" "$(cat "$tmp/err")"
 pass "apple: an owner-managed boot chain that fails the check warns, and the update finishes with its reboot"
 
 limine_mac
-mkdir -p "$mac_root/etc/omarchy-mac-boot"
-printf 'a kernel and m1n1 stage 2 built by hand\n' >"$mac_root/etc/omarchy-mac-boot/owner-boot-chain"
+mkdir -p "$mac_root/etc/collie-mac-boot"
+printf 'a kernel and m1n1 stage 2 built by hand\n' >"$mac_root/etc/collie-mac-boot/owner-boot-chain"
 run_update aarch64-apple "$tmp/mac-boot"
 (( status == 0 )) && reboot_offered ||
   fail "apple: an update on an owner-managed boot chain that passes the check succeeds" "status $status: $(cat "$tmp/out" "$tmp/err")"
-grep -Fq "Boot files verified; /etc/omarchy-mac-boot/owner-boot-chain is present, so a failed check would only warn." "$tmp/out" ||
+grep -Fq "Boot files verified; /etc/collie-mac-boot/owner-boot-chain is present, so a failed check would only warn." "$tmp/out" ||
   fail "apple: an update on an owner-managed boot chain that passes the check says the file is present" "$(cat "$tmp/out")"
 pass "apple: an owner-managed boot chain that passes the check still says the file is present"

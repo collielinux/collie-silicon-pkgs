@@ -1,23 +1,23 @@
-# Omarchy Mac packages
+# Collie Mac packages
 
-**Want Omarchy on your Mac?** Use the [Omarchy Installer](https://github.com/omacom/omarchy-mac-installer), or `brew install omacom/mac/omarchy`. This repository holds the packages it installs. It is not an installer, and it is not a copy of Omarchy.
+**Want Collie on your Mac?** The installer isn't ready yet; it is being ported in [collielinux/collie-silicon-installer](https://github.com/collielinux/collie-silicon-installer). This repository holds the packages it will install. It is not an installer, and it is not a copy of Collie.
 
-This is the home of the Apple Silicon add-on packages for [Omarchy](https://github.com/omacom/omarchy), the tooling that releases and qualifies them, and the Mac manual. The desktop on a Mac is Omarchy's own; these packages add what the hardware needs on top of it.
+This is the home of the Apple Silicon add-on packages for [Collie](https://github.com/collielinux/collie), the tooling that releases and qualifies them, and the Mac manual. The desktop on a Mac is Collie's own; these packages add what the hardware needs on top of it.
 
 ## Packages
 
 | Package | What it does | Version |
 | --- | --- | --- |
-| [`omarchy-mac`](omarchy-mac/) | Apple Silicon defaults and support services: the Wi-Fi backend and resume recovery, microphone mapping, speaker safety, the notch, the keyboard, battery charge limits and hardware video decode | Semver, in `omarchy-mac/version` |
-| [`omarchy-mac-boot`](omarchy-mac-boot/) | Boot support: the initramfs and vendor firmware, in-place encryption, first boot, Limine and U-Boot, update verification and factory reset | The UTC date of the commit its recipe pins |
+| [`collie-mac`](collie-mac/) | Apple Silicon defaults and support services: the Wi-Fi backend and resume recovery, microphone mapping, speaker safety, the notch, the keyboard, battery charge limits and hardware video decode | Semver, in `collie-mac/version` |
+| [`collie-mac-boot`](collie-mac-boot/) | Boot support: the initramfs and vendor firmware, in-place encryption, first boot, Limine and U-Boot, update verification and factory reset | The UTC date of the commit its recipe pins |
 
-Both are built by recipes in [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs) and published to pkgs.omarchy.org for aarch64, on `edge` first. Each recipe pins an exact commit of this repository.
+Both are built by recipes in [collielinux/collie-pkgs](https://github.com/collielinux/collie-pkgs) for aarch64. Each recipe pins an exact commit of this repository.
 
 ## What else is here
 
-- [`mac-manual/`](mac-manual/): the user manual for Omarchy on a Mac, covering only what differs from [Omarchy's manual](https://omarchy.org/manual/).
+- [`mac-manual/`](mac-manual/): Omarchy's user manual for a Mac, not ported yet, covering only what differs from [Omarchy's manual](https://omarchy.org/manual/).
 - [`tools/`](tools/): release orchestration, VM and hardware acceptance, evidence checks and package resolution.
-- [`test/integration/`](test/integration/): tests of the packages together, and against the Omarchy runtime they install into.
+- [`test/integration/`](test/integration/): tests of the packages together, and against the Collie runtime they install into.
 
 ## The package contract
 
@@ -28,30 +28,25 @@ Every top-level package directory has:
 - `README.md` and `LICENSE`.
 - A version: a `version` file, or one its recipe derives from the source.
 
-A package never reads another package's tree or the runtime's source. Tests that need the runtime take a checkout of it from `OMARCHY_TEST_RUNTIME` and skip without one.
+A package never reads another package's tree or the runtime's source. Tests that need the runtime take a checkout of it from `COLLIE_TEST_RUNTIME` and skip without one.
 
 ## Running the tests
 
 ```bash
-omarchy-mac/test/all
-omarchy-mac-boot/test/all
-OMARCHY_TEST_RUNTIME=~/code/omarchy test/integration/all
+collie-mac/test/all
+collie-mac-boot/test/all
+COLLIE_TEST_RUNTIME=~/code/collie test/integration/all
 ```
 
 CI runs all of them, with the runtime pinned to a reviewed commit.
 
 ## Contributing
 
-Package changes come here, to [omacom/omarchy-mac-pkgs](https://github.com/omacom/omarchy-mac-pkgs), as pull requests against `main`. The rule of thumb: if a change only means something on an Apple Silicon Mac, it belongs in a package here; if Omarchy needs a new place for a platform to plug in, or the fix helps other machines too, it belongs upstream in [omacom/omarchy](https://github.com/omacom/omarchy). Installer and packaging changes have homes of their own. [CONTRIBUTING.md](CONTRIBUTING.md) explains each, with examples.
+Package changes come here, to [collielinux/collie-silicon-pkgs](https://github.com/collielinux/collie-silicon-pkgs), as pull requests against `main`. The rule of thumb: if a change only means something on an Apple Silicon Mac, it belongs in a package here; if Collie needs a new place for a platform to plug in, or the fix helps other machines too, it belongs upstream in [collielinux/collie](https://github.com/collielinux/collie). Installer and packaging changes have homes of their own. [CONTRIBUTING.md](CONTRIBUTING.md) explains each, with examples.
 
-## Transitional branches
+## Where this comes from
 
-These packages used to live in [omacom/omarchy-mac](https://github.com/omacom/omarchy-mac), which carried the whole Mac desktop. Two of its branches remain while existing Macs move over; neither takes package changes.
-
-- **`quattro`** is what Macs on the Omarchy 4 fork update from. It stays only to deliver the standalone migration script that moves those Macs onto official Omarchy and these packages, and is retired after the migration window.
-- **`quattro-upstream`** is frozen. It held the Apple Silicon desktop work submitted to Omarchy as [omacom/omarchy#13362](https://github.com/omacom/omarchy/pull/13362); package work continues here, desktop work in omacom/omarchy.
-
-The Omarchy 3.8 tree that used to be omarchy-mac's `main` is kept there, read-only, as `archive/omarchy-3.8`.
+This is a fork of Omarchy's [omacom/omarchy-mac-pkgs](https://github.com/omacom/omarchy-mac-pkgs), ported to Collie and Niri. Issue numbers in the code and docs are Omarchy's. `mac-manual/` and `tools/` have not been ported yet: they still describe Omarchy and hold its release records.
 
 ## Credits
 
@@ -59,4 +54,4 @@ Omarchy Mac was started by [Naeem Malik](https://github.com/malik-na) in Septemb
 
 ## License
 
-MIT, as Omarchy. See [LICENSE](LICENSE).
+MIT, as Collie. See [LICENSE](LICENSE).

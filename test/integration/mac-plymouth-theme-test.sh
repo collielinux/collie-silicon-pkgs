@@ -2,12 +2,12 @@
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/runtime-test.sh"
 
-# omarchy-mac-boot appends its first-boot addendum to the runtime's Omarchy
+# collie-mac-boot appends its first-boot addendum to the runtime's Collie
 # Plymouth theme in the initramfs. Everything the addendum calls or reads must
 # exist in that theme, or Plymouth drops the script and shows no splash.
 
-theme=$OMARCHY_TEST_RUNTIME/default/plymouth/omarchy.script
-[[ -f $theme ]] || fail "the runtime ships the Omarchy Plymouth theme" "$theme"
+theme=$COLLIE_TEST_RUNTIME/default/plymouth/collie.script
+[[ -f $theme ]] || fail "the runtime ships the Collie Plymouth theme" "$theme"
 
 for function in stop_fake_progress hide_password_dialog show_progress_bar update_progress_bar progress_callback refresh_callback; do
   grep -Eq "^fun $function\(" "$theme" || fail "the runtime theme defines $function"

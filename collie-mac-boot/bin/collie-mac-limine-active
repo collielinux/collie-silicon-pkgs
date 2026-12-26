@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# collie:summary=Exit 0 when this Apple Silicon Mac boots Limine, 1 when it boots GRUB
+# collie:hidden=true
+
+# install/hardware/apple/limine-boot.sh activates Limine on Macs that carry
+# /var/lib/collie/limine.enabled (shipped by the image, or by the migration)
+# and writes /etc/default/limine once Limine's menu boots the kernel. Both,
+# plus the tooling, make the Mac a Limine Mac for every flow that
+# regenerates boot files.
+
+gate=${COLLIE_LIMINE_GATE:-/var/lib/collie/limine.enabled}
+limine_default=${COLLIE_LIMINE_DEFAULT:-/etc/default/limine}
+
+collie-hw-apple-silicon || exit 1
+[[ -e $gate && -f $limine_default ]] || exit 1
+collie-cmd-present limine-update

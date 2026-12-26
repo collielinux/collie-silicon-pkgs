@@ -5,8 +5,8 @@ set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/runtime-test.sh"
 
 # Owner provisioning on an Apple Silicon image, from the owner's password to a
-# finished setup: omarchy-provision-owner's own functions, the shared re-key
-# journal, the real omarchy-lifecycle-dispatch and omarchy-mac-boot's real
+# finished setup: collie-provision-owner's own functions, the shared re-key
+# journal, the real collie-lifecycle-dispatch and collie-mac-boot's real
 # provisioning entrypoints, staged by its install script into a fixture root.
 # cryptsetup is a slot-table fake; the boot tools the entrypoints run are stubs.
 require_platform_fixtures "the Apple Silicon owner provisioning path"
@@ -20,9 +20,9 @@ root=$tmp/root
 calls=$tmp/calls
 slots=$tmp/slots
 device=$tmp/luks-device
-prov=$root/var/lib/omarchy/provisioning
-boot_key=$root/boot/omarchy/luks-key
-encrypt_state=$root/boot/omarchy/encrypt.state
+prov=$root/var/lib/collie/provisioning
+boot_key=$root/boot/collie/luks-key
+encrypt_state=$root/boot/collie/encrypt.state
 grub_default=$root/etc/default/grub
 mkdir -p "$stub_bin"
 : >"$device"
@@ -31,16 +31,16 @@ bash "$BOOT/install" "$root"
 # Dispatch runs an entrypoint with an empty environment; each fixture
 # entrypoint hands the staged one its root, stubs and platform fixture.
 lifecycle=$tmp/lifecycle
-mkdir -p "$lifecycle/usr/lib/omarchy/mac-boot"
+mkdir -p "$lifecycle/usr/lib/collie/mac-boot"
 for operation in provision-prepare provision-commit provision-verify luks-slots; do
-  cat >"$lifecycle/usr/lib/omarchy/mac-boot/$operation" <<SH
+  cat >"$lifecycle/usr/lib/collie/mac-boot/$operation" <<SH
 #!/bin/bash
 echo "$operation" >>"$calls"
-exec /usr/bin/env OMARCHY_MAC_BOOT_ROOT="$root" OMARCHY_PROC_ROOT="$tmp/apple/proc" \\
-  PATH="$stub_bin:$tmp/apple/bin:$ROOT/bin:/usr/bin:/bin" "$root/usr/lib/omarchy/mac-boot/$operation" "\$@"
+exec /usr/bin/env COLLIE_MAC_BOOT_ROOT="$root" COLLIE_PROC_ROOT="$tmp/apple/proc" \\
+  PATH="$stub_bin:$tmp/apple/bin:$ROOT/bin:/usr/bin:/bin" "$root/usr/lib/collie/mac-boot/$operation" "\$@"
 SH
 done
-chmod 755 "$lifecycle/usr/lib/omarchy/mac-boot"/*
+chmod 755 "$lifecycle/usr/lib/collie/mac-boot"/*
 chmod -R go-w "$lifecycle"
 
 cat >"$stub_bin/mkinitcpio" <<SH
@@ -48,8 +48,8 @@ cat >"$stub_bin/mkinitcpio" <<SH
 echo "mkinitcpio \$*" >>"$calls"
 [[ ! -e $tmp/fail-mkinitcpio ]] || exit 1
 printf '%s\n' ./usr/lib/systemd/system-generators/systemd-cryptsetup-generator \\
-  ./usr/lib/systemd/system/omarchy-vendorfw-initrd.service \\
-  ./usr/lib/systemd/system/systemd-cryptsetup@.service.d/omarchy-vendorfw-initrd.conf >"$root/boot/initramfs-linux-aurora.img"
+  ./usr/lib/systemd/system/collie-vendorfw-initrd.service \\
+  ./usr/lib/systemd/system/systemd-cryptsetup@.service.d/collie-vendorfw-initrd.conf >"$root/boot/initramfs-linux-aurora.img"
 SH
 # The image holds no vconsole.conf, like one built for a Mac left on the US map.
 cat >"$stub_bin/lsinitcpio" <<'SH'
@@ -57,7 +57,7 @@ cat >"$stub_bin/lsinitcpio" <<'SH'
 [[ $1 == -l && -f $2 ]] && exec cat "$2"
 [[ $1 == -x && -f $2 ]]
 SH
-cat >"$stub_bin/omarchy-mac-kernel" <<'SH'
+cat >"$stub_bin/collie-mac-kernel" <<'SH'
 #!/bin/bash
 echo linux-aurora
 SH
@@ -70,13 +70,13 @@ if [[ " $* " == *" --mountpoint "* && " $* " == *" UUID "* && ${*: -1} == */boot
 fi
 exec /usr/bin/findmnt "$@"
 SH
-cat >"$stub_bin/omarchy-mac-esp" <<'SH'
+cat >"$stub_bin/collie-mac-esp" <<'SH'
 #!/bin/bash
 echo /boot/efi
 SH
-cat >"$stub_bin/omarchy-mac-boot-update" <<SH
+cat >"$stub_bin/collie-mac-boot-update" <<SH
 #!/bin/bash
-echo "omarchy-mac-boot-update" >>"$calls"
+echo "collie-mac-boot-update" >>"$calls"
 sed -n 's/^GRUB_CMDLINE_LINUX="\(.*\)"/linux \/vmlinuz-linux-aurora \1/p' "$grub_default" >"$root/boot/grub/grub.cfg"
 SH
 for tool in limine-update update-grub; do
@@ -89,8 +89,8 @@ SH
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/systemctl"
 # Owner setup's accessory enrollment: no usbguard installed, and the
 # Thunderbolt step (an absolute path, rewritten below) succeeds.
-printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-pkg-present"
-printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-thunderbolt-authorization-admin"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/collie-pkg-present"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/collie-thunderbolt-authorization-admin"
 
 cat >"$stub_bin/cryptsetup" <<SH
 #!/bin/bash
@@ -174,18 +174,18 @@ esac
 SH
 chmod +x "$stub_bin"/*
 
-omarchy=$tmp/omarchy
-mkdir -p "$omarchy/bin"
-for command in omarchy-lifecycle-dispatch omarchy-hw-platform omarchy-hw-apple-silicon; do
-  ln -s "$ROOT/bin/$command" "$omarchy/bin/$command"
+collie=$tmp/collie
+mkdir -p "$collie/bin"
+for command in collie-lifecycle-dispatch collie-hw-platform collie-hw-apple-silicon; do
+  ln -s "$ROOT/bin/$command" "$collie/bin/$command"
 done
 
 export PATH="$stub_bin:$tmp/apple/bin:$PATH"
-export OMARCHY_PATH=$omarchy OMARCHY_PROC_ROOT=$tmp/apple/proc OMARCHY_LIFECYCLE_ROOT=$lifecycle COLUMNS=80
+export COLLIE_PATH=$collie COLLIE_PROC_ROOT=$tmp/apple/proc COLLIE_LIFECYCLE_ROOT=$lifecycle COLUMNS=80
 units=$tmp/units
-export OMARCHY_SYSTEMD_UNIT_DIR=$units
+export COLLIE_SYSTEMD_UNIT_DIR=$units
 
-# omarchy-provision-owner runs only as root, so its worker is lifted out the way
+# collie-provision-owner runs only as root, so its worker is lifted out the way
 # upstream's own tests load it, reading /etc from the fixture root.
 sed -n '/^PROVISIONING_UNLOCK_FILES=(/,/^)/p; /^UNLOCK_OWNER=/p; /^log_step() {/,/^}/p
   /^limine_auto_unlock_present() {/,/^}/p; /^limine_auto_unlock_drop() {/,/^}/p; /^unlock_owner() {/,/^}/p
@@ -193,9 +193,9 @@ sed -n '/^PROVISIONING_UNLOCK_FILES=(/,/^)/p; /^UNLOCK_OWNER=/p; /^log_step() {/
   /^rekey_luks() {/,/^}/p; /^luks_boot_layout() {/,/^}/p; /^rekey_accepts_password() {/,/^}/p
   /^esp_path() {/,/^}/p; /^reset_limine_config() {/,/^}/p; /^cleanup_oem_state() {/,/^}/p
   /^run_provisioning() {/,/^}/p; /^platform_ready() {/,/^}/p' \
-  "$ROOT/bin/omarchy-provision-owner" | sed -e "s|/etc/|$root/etc/|g" -e "s|/usr/bin/omarchy-thunderbolt-authorization-admin|$stub_bin/omarchy-thunderbolt-authorization-admin|g" >"$tmp/provision-owner.sh"
+  "$ROOT/bin/collie-provision-owner" | sed -e "s|/etc/|$root/etc/|g" -e "s|/usr/bin/collie-thunderbolt-authorization-admin|$stub_bin/collie-thunderbolt-authorization-admin|g" >"$tmp/provision-owner.sh"
 for function in luks_record_slots rekey_luks luks_boot_layout run_provisioning platform_ready; do
-  grep -q "^$function() {" "$tmp/provision-owner.sh" || fail "omarchy-provision-owner defines $function"
+  grep -q "^$function() {" "$tmp/provision-owner.sh" || fail "collie-provision-owner defines $function"
 done
 # shellcheck disable=SC1091
 source "$ROOT/install/provisioning/luks-rekey.sh"
@@ -239,15 +239,15 @@ SH
 chmod +x "$stub_bin/gum"
 
 luks_uuid=1b2c3d4e-0000-4000-8000-000000000001
-key_line="rd.luks.key=$luks_uuid=/omarchy/luks-key:UUID=4f4d5801-424f-4f54-8000-000000000001"
+key_line="rd.luks.key=$luks_uuid=/collie/luks-key:UUID=4f4d5801-424f-4f54-8000-000000000001"
 
 # The state an encrypted image's first boot hands owner setup: the initramfs
 # converted the root with a throwaway key, staged on the boot partition and in
 # the provisioning directory, and named on GRUB's command line.
 fixture() {
   rm -rf "$root/boot" "$root/etc" "$root/var" "$root/dev"
-  mkdir -p "$root/boot/omarchy" "$root/boot/grub" "$root/etc/default" "$root/dev/disk/by-uuid" "$prov" \
-    "$root/var/lib/omarchy/mac-first-boot"
+  mkdir -p "$root/boot/collie" "$root/boot/grub" "$root/etc/default" "$root/dev/disk/by-uuid" "$prov" \
+    "$root/var/lib/collie/mac-first-boot"
   chmod 755 "$prov"
   printf 'throwaway-install-key' >"$prov/luks-key"
   printf 'throwaway-install-key' >"$boot_key"
@@ -258,7 +258,7 @@ fixture() {
   printf 'linux /vmlinuz-linux-aurora rd.luks.name=%s=root %s\n' "$luks_uuid" "$key_line" >"$root/boot/grub/grub.cfg"
   printf 'root UUID=%s none luks\n' "$luks_uuid" >"$root/etc/crypttab"
   : >"$root/dev/disk/by-uuid/$luks_uuid"
-  printf 'format=1\nencrypt=1\n' >"$root/var/lib/omarchy/mac-first-boot/install.conf"
+  printf 'format=1\nencrypt=1\n' >"$root/var/lib/collie/mac-first-boot/install.conf"
   "$stub_bin/mkinitcpio" && : >"$calls"
   printf '0 throwaway-install-key\n' >"$slots"
   rm -f "$tmp"/fail-* "$tmp/token-slot" "$tmp/token-id" "$screen" "$tmp/gum-stdin"
@@ -326,7 +326,7 @@ if platform_ready; then fail "setup stops on a plain root when install.conf aske
 grep -q 'set up to encrypt its disk, but the disk was not encrypted' "$screen" &&
   grep -q 'set up to encrypt its disk' "$LOG_FILE" ||
   fail "the boot package's reason reaches the owner and the log" "$(cat "$screen" "$LOG_FILE")"
-printf 'format=1\nencrypt=0\n' >"$root/var/lib/omarchy/mac-first-boot/install.conf"
+printf 'format=1\nencrypt=0\n' >"$root/var/lib/collie/mac-first-boot/install.conf"
 rm -f "$prov/luks-key" "$boot_key" "$screen"
 sed -i "s| $key_line||" "$grub_default" "$root/boot/grub/grub.cfg"
 platform_ready || fail "encrypt=0 lets a plain root be set up" "$(cat "$screen" 2>/dev/null)"

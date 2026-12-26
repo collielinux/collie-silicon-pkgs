@@ -18,14 +18,14 @@ dependencies, single file ownership, and equal-version and locally-newer
 transitions. Needs pacman, bsdtar and curl (any Arch Linux or Arch Linux ARM
 host or container); runs as a normal user and writes only to the work directory.
 
-  --runtime DIR    the Omarchy checkout whose install/*.packages lists the
-                   platforms name (default: $OMARCHY_PATH)
+  --runtime DIR    the Collie checkout whose install/*.packages lists the
+                   platforms name (default: $COLLIE_PATH)
   --platforms DIR  platform fixtures (default: tools/package-resolution/platforms)
   --work DIR       keep databases and roots in DIR and reuse downloaded databases
 EOF
 }
 
-runtime=${OMARCHY_PATH:-}
+runtime=${COLLIE_PATH:-}
 platforms_dir=$HERE/platforms
 work=""
 selected=()
@@ -227,7 +227,7 @@ check_platform() {
   local wanted=() list entry
   for list in "${lists[@]}"; do
     if [[ $list != /* && -z $runtime ]]; then
-      echo "$platform names $list; pass --runtime or set OMARCHY_PATH" >&2
+      echo "$platform names $list; pass --runtime or set COLLIE_PATH" >&2
       exit 2
     elif [[ $list != /* ]]; then
       list=$runtime/$list
@@ -241,10 +241,10 @@ check_platform() {
   wanted+=("${packages[@]}")
   mapfile -t wanted < <(printf '%s\n' "${wanted[@]}" | awk 'NF && !seen[$0]++')
   # The runtime leaves the base packages only x86_64 builds out of every
-  # aarch64 set (omarchy-pkg-defaults), so they are not wanted here either.
-  if [[ -n $runtime && -f $runtime/install/omarchy-x86_64-only.packages ]]; then
+  # aarch64 set (collie-pkg-defaults), so they are not wanted here either.
+  if [[ -n $runtime && -f $runtime/install/collie-x86_64-only.packages ]]; then
     mapfile -t wanted < <(printf '%s\n' "${wanted[@]}" |
-      grep -vxF -f <(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$runtime/install/omarchy-x86_64-only.packages"))
+      grep -vxF -f <(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$runtime/install/collie-x86_64-only.packages"))
   fi
 
   local missing=() targets=() out

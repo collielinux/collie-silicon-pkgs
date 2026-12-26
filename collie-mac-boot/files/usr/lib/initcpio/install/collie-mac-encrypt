@@ -1,0 +1,60 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+
+build() {
+    add_module dm-crypt
+    add_module ext4
+    add_module vfat
+    add_all_modules '/crypto/'
+
+    local binary
+    for binary in cryptsetup btrfs blkid lsblk awk findmnt mount umount bash \
+        chroot dd install sed grep mv cat mkdir chmod readlink stat sync date \
+        sleep udevadm systemctl rm shred; do
+        add_binary "$binary"
+    done
+
+    add_file /usr/lib/collie/initcpio/collie-mac-encrypt
+    add_file /usr/lib/collie/initcpio/collie-mac-encrypt.service \
+        /usr/lib/systemd/system/collie-mac-encrypt.service 644
+    add_symlink /usr/lib/systemd/system/initrd-root-device.target.requires/collie-mac-encrypt.service \
+        ../collie-mac-encrypt.service
+    add_file /usr/lib/collie/initcpio/collie-mac-encrypt-keydev.conf \
+        '/usr/lib/systemd/system/run-systemd-cryptsetup-keydev\x2droot.mount.d/collie-mac-encrypt.conf' 644
+    add_file /usr/lib/collie/initcpio/collie-mac-encrypt-keydev-umount.conf \
+        /usr/lib/systemd/system/keydev-root-umount.service.d/collie-mac-encrypt.conf 644
+
+    # Snapshot boots from the GRUB menu (grub-btrfs) mount read-only history;
+    # the overlay unit makes that boot writable in a tmpfs for the session.
+    add_module overlay
+    add_binary mountpoint
+    add_file /usr/lib/collie/initcpio/collie-mac-snapshot-overlay
+    add_file /usr/lib/collie/initcpio/collie-mac-snapshot-overlay.service \
+        /usr/lib/systemd/system/collie-mac-snapshot-overlay.service 644
+    add_symlink /usr/lib/systemd/system/initrd-root-fs.target.wants/collie-mac-snapshot-overlay.service \
+        ../collie-mac-snapshot-overlay.service
+
+    local rule
+    for rule in 10-dm.rules 13-dm-disk.rules 95-dm-notify.rules; do
+        [[ -f /usr/lib/udev/rules.d/$rule ]] && add_file "/usr/lib/udev/rules.d/$rule"
+    done
+
+    # The plymouth hook ran first. Its copy of the Collie theme gets the Mac's
+    # first-boot progress bar; the installed theme stays as its package shipped it.
+    local theme=$BUILDROOT/usr/share/plymouth/themes/collie/collie.script
+    if [[ -f $theme ]]; then
+        cat "$theme" /usr/lib/collie/initcpio/collie-mac-plymouth.script >"$theme.mac" &&
+            mv -f "$theme.mac" "$theme"
+    fi
+    return 0
+}
+
+help() {
+    cat <<HELPEOF
+Systemd initrd unit that encrypts a plain btrfs root in place on first boot
+when /boot/efi/collie/install.conf is absent or encrypt=1. Journal lives on
+the ext4 Boot partition (/boot/collie/encrypt.state); throwaway key at
+/boot/collie/luks-key. Shows its progress on the Collie Plymouth theme's
+bar. No mkinitcpio runtime hook.
+HELPEOF
+}

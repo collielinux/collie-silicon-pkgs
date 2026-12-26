@@ -5,14 +5,11 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/runtime-test.sh"
 # A Danish Mac, from the vconsole.conf owner setup writes to the three places
 # that read it: the Mac initramfs drop-ins that bundle it for the disk password
 # prompt, the check that the built image carries it and what loads it, and the
-# Hyprland input the desktop and its lock screen type with. The prompt (kbd
+# Niri input the desktop and its lock screen type with. The prompt (kbd
 # KEYMAP on the console, XKB in Plymouth) and the desktop must end up on the
 # same layout, since the disk password is also the login password.
 
-require_command lua
-
 tmpdir=$(mktemp -d)
-unset LUA_INIT LUA_INIT_5_5 LUA_INIT_5_4
 trap 'rm -rf "$tmpdir"' EXIT
 
 # What systemd-firstboot --keymap=dk-latin1 writes (kbd-model-map's dk-latin1 row).
@@ -64,60 +61,13 @@ printf 'KEYMAP=us\nXKBLAYOUT=us\n' >"$image/etc/vconsole.conf"
 ! boot_image_carries_vconsole "$image" "$tmpdir/vconsole.conf" || fail "an image built with US is not the Danish one"
 pass "the boot image check finds the Danish keymap and XKB symbols, and catches an image without them"
 
-# Desktop: the runtime's shipped Hyprland config, reading the same vconsole.conf.
-# The XKB names Hyprland gets must be the ones Plymouth compiles from
-# vconsole.conf (an empty model is XKB's default, pc105).
+# Desktop: the Niri input the runtime generates from the same vconsole.conf.
+# Its XKB names must be the ones Plymouth compiles (an unset model is XKB's
+# default, pc105).
 home=$tmpdir/home
-mkdir -p "$home/.config"
-cp -R "$ROOT/config/hypr" "$home/.config/hypr"
-desktop=$(HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" \
-  VCONSOLE="$tmpdir/vconsole.conf" lua - <<'LUA'
-local real_open = io.open
-io.open = function(path, mode)
-  if path == "/etc/vconsole.conf" then
-    return real_open(os.getenv("VCONSOLE"), mode)
-  end
-  return real_open(path, mode)
-end
-
-local function proxy()
-  return setmetatable({}, {
-    __index = function(self, key)
-      local value = proxy()
-      rawset(self, key, value)
-      return value
-    end,
-    __call = function()
-      return {}
-    end,
-  })
-end
-
-local input = {}
-hl = setmetatable({
-  dsp = proxy(),
-  config = function(config)
-    for _, key in ipairs({ "kb_layout", "kb_variant", "kb_model", "kb_options", "kb_rules", "kb_file" }) do
-      if config.input and config.input[key] ~= nil then
-        input[key] = config.input[key]
-      end
-    end
-  end,
-  get_config = function() return nil end,
-  get_active_window = function() return nil end,
-  get_monitors = function() return {} end,
-}, {
-  __index = function()
-    return function()
-      return {}
-    end
-  end,
-})
-
-dofile(os.getenv("HOME") .. "/.config/hypr/hyprland.lua")
-print(("layout=%s variant=%s model=%s rules=%s file=%s"):format(input.kb_layout, input.kb_variant, input.kb_model, input.kb_rules, tostring(input.kb_file)))
-LUA
-)
-[[ $desktop == "layout=dk variant= model= rules= file=nil" ]] ||
+mkdir -p "$home"
+desktop=$(env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$home" COLLIE_PATH="$ROOT" COLLIE_VCONSOLE_FILE="$tmpdir/vconsole.conf" \
+  COLLIE_INPUT_METHOD_FILE="$tmpdir/none" bash "$ROOT/bin/collie-wm-config" --keyboard)
+grep -Eq '^ *layout "dk"$' <<<"$desktop" && ! grep -Eq '^ *(variant|model|rules|file) ' <<<"$desktop" ||
   fail "a Danish Mac's desktop types with the XKB layout its disk password prompt uses (dk, no variant, pc105)" "$desktop"
 pass "a Danish Mac's desktop and lock screen use the dk layout its disk password prompt uses"

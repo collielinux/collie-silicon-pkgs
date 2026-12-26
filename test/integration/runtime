@@ -1,4 +1,4 @@
-# The Omarchy runtime CI tests the packages against: a repository and a full commit.
-# Move it deliberately, like a recipe pin. Today upstream quattro at the merge of
-# omacom/omarchy#14675, the fingerprint-readers detector.
-omacom/omarchy 81fd2d23ca6e3462183a4dc8360de3113fa8d80c
+# The Collie runtime CI tests the packages against: a repository and a full commit.
+# Move it deliberately, like a recipe pin. Today the first Collie that looks for
+# collie-mac and collie-mac-boot under their own names.
+collielinux/collie 0f640e00621ec17b726ed15360919c7212d019bf
